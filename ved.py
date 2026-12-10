@@ -37,7 +37,7 @@ VOICES = {
 
 recognizer = sr.Recognizer()
 recognizer.pause_threshold = 0.6
-client = genai.Client()
+client = genai.Client(http_options=types.HttpOptions(timeout=20000))
 pygame.mixer.init()
 
 should_exit = False
