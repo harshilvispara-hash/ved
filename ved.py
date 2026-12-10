@@ -1,4 +1,13 @@
 from datetime import datetime
+import pyttsx3
+
+def speak(text):
+    print("Ved:", text)
+    spoken = text.replace("Ved", "Vayd")
+    engine = pyttsx3.init()
+    engine.say(spoken)
+    engine.runAndWait()
+    engine.stop()
 
 def reply(command):
     command = command.lower().replace("?", "").replace(",", "")
@@ -24,6 +33,6 @@ while True:
     text = input("You: ")
     answer = reply(text)
     if answer == "bye":
-        print("Ved: Goodbye!")
+        speak("Goodbye!")
         break
-    print("Ved:", answer)
+    speak(answer)   
