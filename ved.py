@@ -9,7 +9,7 @@ from google.genai import types
 load_dotenv()
 
 # Change this if Google gives you a newer model name (see notes below)
-MODEL = "gemini-3-flash-preview"
+MODEL = "gemini-3.5-flash-lite"
 
 # Use the microphone number that worked for you
 MIC_INDEX = 2
