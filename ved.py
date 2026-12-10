@@ -1,4 +1,9 @@
 import os
+import asyncio
+import tempfile
+
+import edge_tts
+import pygame
 import pyttsx3
 import speech_recognition as sr
 from datetime import datetime
@@ -6,16 +11,22 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from tools import get_news, get_weather
+
 load_dotenv()
 
-# Change this if Google gives you a newer model name (see notes below)
 MODEL = "gemini-3.5-flash-lite"
 
 # Use the microphone number that worked for you
 MIC_INDEX = 2
 
+# Voice options: "en-IN-PrabhatNeural" (male), "en-IN-NeerjaNeural" (female),
+# "en-US-GuyNeural", "en-GB-RyanNeural"
+VOICE = "en-IN-PrabhatNeural"
+
 recognizer = sr.Recognizer()
 client = genai.Client()  # reads GEMINI_API_KEY from .env
+pygame.mixer.init()
 
 chat = client.chats.create(
     model=MODEL,
@@ -32,10 +43,20 @@ chat = client.chats.create(
 def speak(text):
     print("Ved:", text)
     spoken = text.replace("Ved", "Vayd")
-    engine = pyttsx3.init()
-    engine.say(spoken)
-    engine.runAndWait()
-    engine.stop()
+    try:
+        path = os.path.join(tempfile.gettempdir(), "ved_speech.mp3")
+        asyncio.run(edge_tts.Communicate(spoken, VOICE).save(path))
+        pygame.mixer.music.load(path)
+        pygame.mixer.music.play()
+        while pygame.mixer.music.get_busy():
+            pygame.time.wait(100)
+        pygame.mixer.music.unload()
+    except Exception as e:
+        print("Voice error, using backup voice:", e)
+        engine = pyttsx3.init()
+        engine.say(spoken)
+        engine.runAndWait()
+        engine.stop()
 
 
 def listen():
@@ -81,6 +102,10 @@ def reply(command):
         answers.append("It is " + datetime.now().strftime("%I:%M %p") + ".")
     if "date" in words:
         answers.append("Today is " + datetime.now().strftime("%d %B %Y") + ".")
+    if "news" in words or "headlines" in words:
+        answers.append(get_news())
+    if "weather" in words or "whether" in words:
+        answers.append(get_weather())
 
     if answers:
         return " ".join(answers)
