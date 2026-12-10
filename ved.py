@@ -13,6 +13,7 @@ from google import genai
 from google.genai import types
 
 from tools import get_news, get_weather
+from alerts import start_watcher, alert_queue
 
 sys.stdout.reconfigure(encoding="utf-8")
 load_dotenv()
@@ -22,6 +23,9 @@ MODEL = "gemini-3.5-flash-lite"
 # Use the microphone number that worked for you
 MIC_INDEX = 2
 
+# Set True once to test the alarm and voice, then set back to False
+TEST_ALERT = True
+
 # Speech speed per language. "+0%" is normal. Higher is faster.
 RATES = {"en": "+30%", "hi": "+25%", "gu": "+25%"}
 
@@ -30,11 +34,10 @@ VOICES = {
     "hi": "hi-IN-MadhurNeural",
     "gu": "gu-IN-NiranjanNeural",
 }
-# Female voices: en-IN-NeerjaNeural, hi-IN-SwaraNeural, gu-IN-DhwaniNeural
 
 recognizer = sr.Recognizer()
-recognizer.pause_threshold = 0.6  # ends your sentence faster
-client = genai.Client()  # reads GEMINI_API_KEY from .env
+recognizer.pause_threshold = 0.6
+client = genai.Client()
 pygame.mixer.init()
 
 should_exit = False
@@ -92,7 +95,6 @@ turns = 0
 
 
 def detect_script(text):
-    """Picks the voice from the letters in the reply."""
     dev = sum("\u0900" <= c <= "\u097f" for c in text)
     guj = sum("\u0a80" <= c <= "\u0aff" for c in text)
     if guj > dev and guj > 0:
@@ -124,8 +126,26 @@ def speak(text):
         engine.stop()
 
 
+def alarm():
+    """Loud two-tone alarm (Windows). Skipped silently on other systems."""
+    try:
+        import winsound
+        for _ in range(3):
+            winsound.Beep(1000, 400)
+            winsound.Beep(1500, 400)
+    except Exception:
+        pass
+
+
+def speak_alerts():
+    while not alert_queue.empty():
+        message = alert_queue.get()
+        print("!!! ALERT:", message)
+        alarm()
+        speak(message)
+
+
 def listen():
-    """Records your voice and returns it as small WAV audio data."""
     with sr.Microphone(device_index=MIC_INDEX) as source:
         print("Listening...")
         try:
@@ -138,7 +158,6 @@ def listen():
 
 def ask_ai(wav_bytes):
     global chat, turns
-    # Start a fresh chat every 8 turns so audio history never makes Ved slow
     if turns >= 8:
         chat = make_chat()
         turns = 0
@@ -157,14 +176,18 @@ def ask_ai(wav_bytes):
         return "Sorry, my AI brain is not reachable right now."
 
 
-# Calibrate the microphone once, so every turn is faster
 print("Calibrating microphone, stay quiet for a second...")
 with sr.Microphone(device_index=MIC_INDEX) as source:
     recognizer.adjust_for_ambient_noise(source, duration=1)
 
+start_watcher()  # starts checking for emergencies in the background
+if TEST_ALERT:
+    alert_queue.put("This is a test alert. Ved emergency alarm is working.")
+
 speak("Ved is online. Say bye to stop.")
 
 while True:
+    speak_alerts()  # speaks any emergency alert first
     wav = listen()
     if wav is None:
         continue
